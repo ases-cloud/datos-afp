@@ -1,0 +1,32 @@
+{
+  "2026-12": {
+    "habitat": {
+      "flujo": 1.47,
+      "saldo": 1.25,
+      "prima": 1.37,
+      "aporte": 10.0,
+      "rem_max": 12732.7
+    },
+    "integra": {
+      "flujo": 1.55,
+      "saldo": 0.78,
+      "prima": 1.37,
+      "aporte": 10.0,
+      "rem_max": 12732.7
+    },
+    "prima": {
+      "flujo": 1.6,
+      "saldo": 1.25,
+      "prima": 1.37,
+      "aporte": 10.0,
+      "rem_max": 12732.7
+    },
+    "profuturo": {
+      "flujo": 1.69,
+      "saldo": 0.68,
+      "prima": 1.37,
+      "aporte": 10.0,
+      "rem_max": 12732.7
+    }
+  }
+}

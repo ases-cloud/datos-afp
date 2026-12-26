@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Primas AFP</title>
+<style>
+body{margin:0;padding:24px;background:#0b1326;color:#e5e7eb;font-family:system-ui,sans-serif}
+main{max-width:1150px;margin:auto}
+section{background:#172033;border-radius:12px;padding:20px;margin-bottom:20px;overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:10px;border-bottom:1px solid #2b364d;vertical-align:top}
+select{background:#374151;color:#fff;border:0;border-radius:6px;padding:6px}
+input{background:#374151;color:#fff;border:0;border-radius:6px;padding:8px;width:100px}
+button{background:#0d6efd;color:#fff;border:0;border-radius:8px;padding:8px 14px;cursor:pointer;margin:2px}
+button.sec{background:#4b5563}button.del{background:#dc2626}
+#aviso{color:#facc15;min-height:1.4em}
+</style>
+</head>
+<body>
+<main>
+<h1>Primas AFP</h1>
+<section>
+  <label>Mes <input type="month" id="mes" style="width:170px"></label>
+  <button id="copiar">Copiar mes anterior</button>
+  <button class="sec" id="subir">Guardar en GitHub</button>
+  <p id="aviso" role="status"></p>
+</section>
+<section id="editor" hidden></section>
+<section>
+  <h2>Historial</h2>
+  <label>Mostrar <select id="cuantos"><option>10</option><option>20</option><option>50</option></select> registros</label>
+  <table><thead id="cab"></thead><tbody id="filas"></tbody></table>
+</section>
+</main>
+<script>
+// Código interno (lo usa Odoo) : nombre visible
+const AFP = {habitat:"Habitat", integra:"Integra", prima:"Prima", profuturo:"Profuturo"};
+const CAMPOS = {flujo:"Sobre flujo", saldo:"Sobre saldo", prima:"Prima seguro", aporte:"Aporte oblig.", rem_max:"Rem. máx."};
+const $ = id => document.getElementById(id);
+const usuario = location.hostname.split(".")[0];
+const repo = location.pathname.split("/")[1];
+const API = `https://api.github.com/repos/${usuario}/${repo}/contents/afp.json`;
+let datos = {}, sha = null, cambios = false;
+
+const aviso = t => $("aviso").textContent = t;
+const meses = () => Object.keys(datos).sort().reverse();
+function siguiente(m){
+  let [a, n] = m.split("-").map(Number);
+  if (++n > 12) { n = 1; a++; }
+  return `${a}-${String(n).padStart(2,"0")}`;
+}
+
+function pintar(){
+  $("cab").innerHTML = "<tr><th>Mes</th>" + Object.values(AFP).map(n=>`<th>${n}</th>`).join("") + "<th>Acciones</th></tr>";
+  $("filas").innerHTML = meses().slice(0, Number($("cuantos").value)).map(m => `<tr><td><b>${m}</b></td>` +
+    Object.keys(AFP).map(a => "<td>" + Object.entries(CAMPOS).map(([c,n]) => `${n}: ${Number(datos[m][a][c])}`).join("<br>") + "</td>").join("") +
+    `<td><button class="sec" data-editar="${m}">Editar</button><button class="del" data-borrar="${m}">Eliminar</button></td></tr>`).join("");
+  $("mes").value = meses().length ? siguiente(meses()[0]) : "";
+}
+
+function editar(m, valores){
+  const e = $("editor");
+  e.hidden = false;
+  e.innerHTML = `<h2>${m}</h2><table><tr><th>AFP</th>` + Object.values(CAMPOS).map(n=>`<th>${n}</th>`).join("") + "</tr>" +
+    Object.entries(AFP).map(([a,n]) => `<tr><td>${n}</td>` + Object.keys(CAMPOS).map(c =>
+      `<td><input type="number" step="0.01" min="0" id="${a}-${c}" aria-label="${n} ${CAMPOS[c]}" value="${valores[a][c]}"></td>`).join("") + "</tr>").join("") +
+    `</table><button id="ok">Aceptar</button><button class="sec" id="no">Cancelar</button>`;
+  $("no").onclick = () => e.hidden = true;
+  $("ok").onclick = () => {
+    const nuevo = {};
+    for (const a in AFP) {
+      nuevo[a] = {};
+      for (const c in CAMPOS) {
+        const t = $(`${a}-${c}`).value;
+        if (t === "") return aviso("Completa todos los valores.");
+        nuevo[a][c] = Number(t);
+      }
+    }
+    datos[m] = nuevo; cambios = true; e.hidden = true; pintar();
+    aviso("Cambios pendientes: pulsa «Guardar en GitHub».");
+  };
+}
+
+$("cuantos").onchange = pintar;
+
+$("copiar").onclick = () => {
+  const m = $("mes").value;
+  if (!m) return aviso("Elige un mes.");
+  if (datos[m]) return aviso("Los datos de ese mes ya existen. Edítalos desde el historial.");
+  const anterior = meses().find(x => x < m);
+  if (!anterior) return aviso("No hay un mes anterior para copiar.");
+  aviso(`Copiado de ${anterior}. Revisa y pulsa Aceptar.`);
+  editar(m, datos[anterior]);
+};
+
+$("filas").onclick = ev => {
+  const {editar: ed, borrar} = ev.target.dataset;
+  if (ed) editar(ed, datos[ed]);
+  if (borrar && confirm(`¿Eliminar ${borrar}?`)) {
+    delete datos[borrar]; cambios = true; $("editor").hidden = true; pintar();
+    aviso("Cambios pendientes: pulsa «Guardar en GitHub».");
+  }
+};
+
+$("subir").onclick = async () => {
+  if (!cambios) return aviso("No hay cambios por guardar.");
+  const token = prompt("Pega tu token de GitHub (no se almacena):");
+  if (!token) return;
+  try {
+    const r = await fetch(API, {method:"PUT", headers:{Authorization:`Bearer ${token.trim()}`},
+      body: JSON.stringify({message:"Actualizar datos AFP", content: btoa(JSON.stringify(datos, null, 2)), sha})});
+    if (r.status === 409) return aviso("El archivo cambió en GitHub. Recarga la página y repite el cambio.");
+    if (!r.ok) return aviso(`No se guardó (error ${r.status}). Revisa los permisos del token.`);
+    sha = (await r.json()).content.sha; cambios = false;
+    aviso("Guardado en GitHub.");
+  } catch { aviso("No se pudo conectar con GitHub."); }
+};
+
+window.onbeforeunload = e => { if (cambios) e.preventDefault(); };
+
+(async () => {
+  try {
+    const r = await fetch(API, {cache:"no-store"});
+    if (!r.ok) throw new Error(r.status);
+    const archivo = await r.json();
+    sha = archivo.sha;
+    datos = JSON.parse(atob(archivo.content));
+    pintar();
+  } catch {
+    aviso("No se pudo leer afp.json. Abre la página desde GitHub Pages.");
+    $("copiar").disabled = $("subir").disabled = true;
+  }
+})();
+</script>
+</body>
+</html>
