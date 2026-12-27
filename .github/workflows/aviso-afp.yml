@@ -1,0 +1,34 @@
+name: Aviso tasas AFP
+on:
+  schedule:
+    - cron: "0 14 2 * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Revisar si existe el mes actual
+        id: revisar
+        run: |
+          MES=$(TZ=America/Lima date +%Y-%m)
+          echo "mes=$MES" >> "$GITHUB_OUTPUT"
+          if python3 -c "import json,sys; sys.exit(0 if '$MES' in json.load(open('afp.json')) else 1)"; then
+            echo "falta=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "falta=si" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Abrir issue si falta el mes
+        if: steps.revisar.outputs.falta == 'si'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MES: ${{ steps.revisar.outputs.mes }}
+        run: |
+          gh issue create \
+            --repo "${{ github.repository }}" \
+            --title "Faltan las tasas AFP de $MES" \
+            --body "afp.json no tiene el mes $MES. Revisa la tabla de la SBS y registralo en la pagina." \
+            --assignee "${{ github.repository_owner }}"
