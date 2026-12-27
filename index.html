@@ -24,6 +24,7 @@ button.sec{background:#4b5563}button.del{background:#dc2626}
   <label>Mes <input type="month" id="mes" style="width:170px"></label>
   <button id="copiar">Copiar mes anterior</button>
   <button class="sec" id="subir">Guardar en GitHub</button>
+  <p id="estado" style="color:#facc15"></p>
   <p id="aviso" role="status"></p>
 </section>
 <section id="editor" hidden></section>
@@ -51,12 +52,22 @@ function siguiente(m){
   return `${a}-${String(n).padStart(2,"0")}`;
 }
 
+// Mes en curso según la hora de Perú, p. ej. "2026-12"
+const mesActual = () => new Intl.DateTimeFormat("en-CA", {timeZone:"America/Lima", year:"numeric", month:"2-digit"}).format(new Date()).slice(0,7);
+function nombreMes(m){
+  const [a, n] = m.split("-").map(Number);
+  return new Intl.DateTimeFormat("es-PE", {month:"long", year:"numeric", timeZone:"UTC"}).format(Date.UTC(a, n-1, 1));
+}
+
 function pintar(){
+  const actual = mesActual();
+  $("mes").max = actual;
+  $("estado").textContent = datos[actual] ? `Las tasas de ${nombreMes(actual)} ya están creadas. El mes siguiente se habilita el 1 de ${nombreMes(siguiente(actual))}.` : "";
   $("cab").innerHTML = "<tr><th>Mes</th>" + Object.values(AFP).map(n=>`<th>${n}</th>`).join("") + "<th>Acciones</th></tr>";
   $("filas").innerHTML = meses().slice(0, Number($("cuantos").value)).map(m => `<tr><td><b>${m}</b></td>` +
     Object.keys(AFP).map(a => "<td>" + Object.entries(CAMPOS).map(([c,n]) => `${n}: ${Number(datos[m][a][c])}`).join("<br>") + "</td>").join("") +
     `<td><button class="sec" data-editar="${m}">Editar</button><button class="del" data-borrar="${m}">Eliminar</button></td></tr>`).join("");
-  $("mes").value = meses().length ? siguiente(meses()[0]) : "";
+  $("mes").value = actual;
 }
 
 function editar(m, valores){
@@ -87,6 +98,7 @@ $("cuantos").onchange = pintar;
 $("copiar").onclick = () => {
   const m = $("mes").value;
   if (!m) return aviso("Elige un mes.");
+  if (m > mesActual()) return aviso(`Todavía no puedes crear ${nombreMes(m)}. Espera al 1 de ese mes.`);
   if (datos[m]) return aviso("Los datos de ese mes ya existen. Edítalos desde el historial.");
   const anterior = meses().find(x => x < m);
   if (!anterior) return aviso("No hay un mes anterior para copiar.");
